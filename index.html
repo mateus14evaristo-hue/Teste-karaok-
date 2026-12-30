@@ -1,0 +1,1512 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Karaokê Simples — Player, Letra Sincronizada, Biblioteca & Fila</title>
+    <!-- Tailwind CSS via CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* =========================================================
+           DESIGN TOKENS — TEMA ESCURO NEON MINIMALISTA
+           Sem dependências externas obrigatórias (fontes do sistema)
+           ========================================================= */
+        :root {
+            --bg-main: #09090f;
+            --bg-card: #12121e;
+            --bg-input: #0b0b14;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --cyan: #00f0ff;
+            --purple: #b026ff;
+            --pink: #ff2a85;
+            --text-main: #f4f4f8;
+            --text-muted: #9898b4;
+            --text-dim: #5e5e78;
+        }
+
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            min-height: 100%;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-main);
+            background-image:
+                radial-gradient(circle at 12% 8%, rgba(176, 38, 255, 0.14), transparent 36%),
+                radial-gradient(circle at 88% 10%, rgba(0, 240, 255, 0.11), transparent 34%),
+                radial-gradient(circle at 50% 96%, rgba(255, 42, 133, 0.09), transparent 38%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(152, 152, 180, 0.25); border-radius: 999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(0, 240, 255, 0.45); }
+
+        /* Input de arquivo acessível SEM display:none (máxima compatibilidade Android / iframes) */
+        .sr-file-input {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            padding: 0;
+            margin: -1px;
+            overflow: hidden;
+            clip: rect(0, 0, 0, 0);
+            white-space: nowrap;
+            border: 0;
+            opacity: 0;
+        }
+
+        .card-neon {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 20px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 22px rgba(0, 240, 255, 0.04);
+        }
+
+        .btn-gradient {
+            background: linear-gradient(90deg, var(--cyan), var(--purple), var(--pink));
+            color: #fff;
+            font-weight: 700;
+            box-shadow: 0 0 18px rgba(176, 38, 255, 0.32);
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .btn-gradient:hover:not(:disabled) { opacity: 0.94; }
+        .btn-gradient:active:not(:disabled) { transform: scale(0.98); }
+        .btn-gradient:disabled { opacity: 0.4; cursor: not-allowed; box-shadow: none; }
+
+        .tab-btn {
+            padding: 7px 14px;
+            border-radius: 12px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            color: var(--text-muted);
+            background: transparent;
+            border: 1px solid transparent;
+            transition: all 0.16s ease;
+            cursor: pointer;
+        }
+        .tab-btn:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.05); }
+        .tab-btn.active {
+            color: #fff;
+            background: rgba(0, 240, 255, 0.12);
+            border-color: rgba(0, 240, 255, 0.35);
+            box-shadow: 0 0 14px rgba(0, 240, 255, 0.14);
+        }
+
+        .dropzone {
+            border: 2px dashed rgba(255, 255, 255, 0.18);
+            background: var(--bg-input);
+            transition: all 0.2s ease;
+        }
+        .dropzone:hover, .dropzone.drag-active {
+            border-color: var(--cyan);
+            background: rgba(0, 240, 255, 0.06);
+            box-shadow: 0 0 20px rgba(0, 240, 255, 0.14);
+        }
+
+        input[type="range"].neon-range {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 100%;
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            outline: none;
+            cursor: pointer;
+        }
+        input[type="range"].neon-range::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--cyan), var(--pink));
+            box-shadow: 0 0 10px rgba(0, 240, 255, 0.55);
+            cursor: pointer;
+        }
+
+        .lyric-line {
+            color: var(--text-dim);
+            font-size: 1.05rem;
+            font-weight: 600;
+            padding: 10px 14px;
+            border-radius: 14px;
+            cursor: pointer;
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+            line-height: 1.45;
+        }
+        .lyric-line:hover {
+            color: var(--text-main);
+            background: rgba(255, 255, 255, 0.04);
+        }
+        .lyric-line.active {
+            color: var(--cyan);
+            font-size: 1.38rem;
+            font-weight: 800;
+            transform: scale(1.03);
+            text-shadow: 0 0 18px rgba(0, 240, 255, 0.65), 0 0 32px rgba(0, 240, 255, 0.25);
+            background: linear-gradient(90deg, rgba(0, 240, 255, 0.09), rgba(176, 38, 255, 0.06), rgba(255, 42, 133, 0.06));
+            border: 1px solid rgba(0, 240, 255, 0.22);
+        }
+        @media (min-width: 640px) {
+            .lyric-line { font-size: 1.15rem; }
+            .lyric-line.active { font-size: 1.6rem; }
+        }
+    </style>
+</head>
+<body class="antialiased pb-36 selection:bg-cyan-500/30 selection:text-white">
+
+    <!-- Notificações Toast -->
+    <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-xs w-full pointer-events-none px-2"></div>
+
+    <!-- Cabeçalho Fixo -->
+    <header class="sticky top-0 z-30 border-b border-white/10 bg-[#09090f]/90 backdrop-blur-md">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center shrink-0"
+                     style="background: linear-gradient(135deg, #00f0ff, #b026ff, #ff2a85); box-shadow: 0 0 16px rgba(0, 240, 255, 0.35);">
+                    <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+                        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+                        <line x1="12" y1="19" x2="12" y2="22"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-extrabold tracking-tight truncate bg-gradient-to-r from-[#00f0ff] via-[#d896ff] to-[#ff2a85] bg-clip-text text-transparent">
+                        Karaokê Simples
+                    </h1>
+                    <p class="text-[11px] text-[#9898b4] truncate">Player • Letra Sincronizada • Biblioteca • Fila</p>
+                </div>
+            </div>
+
+            <button id="toggleToolsBtn" type="button"
+                    class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 text-[#00f0ff] transition shrink-0">
+                Ferramentas ▾
+            </button>
+        </div>
+
+        <!-- Navegação por Abas -->
+        <div class="max-w-3xl mx-auto px-4 pb-2.5 flex items-center gap-1.5 overflow-x-auto">
+            <button id="navStageBtn" type="button" class="tab-btn active shrink-0">Palco</button>
+            <button id="navLibraryBtn" type="button" class="tab-btn shrink-0">
+                Biblioteca <span id="navLibCount" class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-[#00f0ff]">0</span>
+            </button>
+            <button id="navQueueBtn" type="button" class="tab-btn shrink-0">
+                Fila <span id="navQueueCount" class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-white/10 text-[#ff9ec7]">0</span>
+            </button>
+            <span id="storageWarningBadge" class="hidden ml-auto text-[10px] font-bold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30 shrink-0">
+                Modo sessão: banco local indisponível neste ambiente
+            </span>
+        </div>
+    </header>
+
+    <!-- Conteúdo Principal -->
+    <main class="max-w-3xl mx-auto px-4 py-4 flex flex-col gap-4">
+
+        <!-- =========================================================
+             ABA 1: PALCO
+             ========================================================= -->
+        <div id="stageView" class="flex flex-col gap-4">
+
+            <!-- 1. ÁREA DE UPLOAD ÚNICA E MUITO VISÍVEL LOGO NO TOPO -->
+            <section class="card-neon p-4 flex flex-col gap-3">
+                <input
+                    id="audioFile"
+                    type="file"
+                    accept="audio/*,.mp3,.wav,.m4a,.ogg,.flac,.aac,.webm,.opus"
+                    class="sr-file-input"
+                >
+                <label id="dropzone" for="audioFile"
+                       class="dropzone rounded-2xl p-4 sm:p-5 flex items-center gap-3.5 cursor-pointer select-none">
+                    <div class="w-12 h-12 rounded-2xl bg-[#00f0ff]/12 border border-[#00f0ff]/35 flex items-center justify-center shrink-0 pointer-events-none">
+                        <svg class="w-6 h-6 text-[#00f0ff]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                            <polyline points="17 8 12 3 7 8"/>
+                            <line x1="12" y1="3" x2="12" y2="15"/>
+                        </svg>
+                    </div>
+                    <div class="min-w-0 flex-1 pointer-events-none">
+                        <div id="trackNameLabel" class="text-sm sm:text-base font-extrabold text-white truncate">
+                            Toque aqui para adicionar música
+                        </div>
+                        <div id="trackMetaLabel" class="text-xs text-[#9898b4] mt-0.5 truncate">
+                            MP3, WAV, M4A, OGG, FLAC, AAC, WEBM, OPUS • ou arraste o arquivo
+                        </div>
+                    </div>
+                    <span class="px-3 py-1.5 rounded-xl text-xs font-bold bg-[#00f0ff]/15 text-[#00f0ff] border border-[#00f0ff]/35 shrink-0 pointer-events-none">
+                        Escolher
+                    </span>
+                </label>
+
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-[11px] text-[#9898b4]">Carregou a música e a letra?</span>
+                    <button id="saveCurrentStageBtn" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border border-[#b026ff]/40 bg-[#b026ff]/15 text-[#e2b8ff] hover:bg-[#b026ff]/25 transition">
+                        + Salvar na Biblioteca
+                    </button>
+                </div>
+            </section>
+
+            <!-- 2. Busca Automática de Letras na LRCLIB -->
+            <section class="card-neon p-4 flex flex-col gap-3">
+                <form id="searchForm" class="flex gap-2">
+                    <input
+                        id="searchInput"
+                        type="text"
+                        placeholder="Artista - Música (ex: Legião Urbana - Tempo Perdido)..."
+                        class="flex-1 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0b0b14] border border-white/10 text-sm text-white outline-none focus:border-[#00f0ff]"
+                    >
+                    <button id="searchBtn" type="submit"
+                            class="btn-gradient min-h-[42px] px-4 py-2 rounded-xl text-sm shrink-0">
+                        Buscar
+                    </button>
+                </form>
+
+                <div id="searchStatus" class="hidden text-xs text-[#9898b4]"></div>
+                <div id="searchResults" class="hidden flex flex-col gap-2 max-h-56 overflow-y-auto pr-1"></div>
+            </section>
+
+            <!-- 3. Ferramentas de Letra (Recolhível) -->
+            <section id="toolsPanel" class="card-neon p-4 hidden flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#ff2a85]" style="box-shadow: 0 0 8px #ff2a85;"></span>
+                        Ferramentas de Letra
+                    </span>
+                    <div class="flex flex-wrap gap-2">
+                        <input id="lrcImportInput" type="file" accept=".lrc,.txt" class="sr-file-input">
+                        <label for="lrcImportInput"
+                               class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 text-white cursor-pointer transition">
+                            Importar .lrc
+                        </label>
+                        <button id="exportLrcBtn" type="button"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 text-white transition">
+                            Exportar .lrc
+                        </button>
+                        <button id="syncModeBtn" type="button"
+                                class="px-3 py-1.5 rounded-xl text-xs font-bold border border-[#ff2a85]/40 bg-[#ff2a85]/15 text-[#ffb3d1] hover:bg-[#ff2a85]/25 transition">
+                            Modo Sincronizar
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-2">
+                    <textarea
+                        id="lyricsEditor"
+                        rows="5"
+                        placeholder="Cole a letra aqui (com timestamps [00:12.00] ou em texto puro)..."
+                        class="w-full p-3 rounded-xl bg-[#0b0b14] border border-white/10 text-xs font-mono text-white outline-none focus:border-[#00f0ff] resize-y leading-relaxed"
+                    ></textarea>
+                    <div class="flex justify-end gap-2">
+                        <button id="clearLyricsBtn" type="button"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 text-[#9898b4] transition">
+                            Limpar Letra
+                        </button>
+                        <button id="applyLyricsBtn" type="button"
+                                class="btn-gradient px-4 py-1.5 rounded-xl text-xs">
+                            Aplicar Letra
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Banner do Modo Sincronizar (Tap-to-Sync) -->
+            <section id="syncBanner" class="hidden card-neon p-4 border-[#ff2a85]/50 bg-[#1a1020] flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                        <div class="text-sm font-extrabold text-[#ffb3d1]">Modo Sincronizar Ativo</div>
+                        <p class="text-xs text-[#d6b6ff] mt-0.5">
+                            Dê play e clique no botão abaixo (ou aperte <strong>Barra de Espaço</strong>) no ritmo de cada verso.
+                        </p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button id="resetSyncBtn" type="button"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/15 bg-white/5 text-white hover:bg-white/10 transition">
+                            Zerar Tempos
+                        </button>
+                        <button id="exitSyncBtn" type="button"
+                                class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#ff2a85]/40 bg-[#ff2a85]/20 text-white hover:bg-[#ff2a85]/30 transition">
+                            Concluir
+                        </button>
+                    </div>
+                </div>
+                <button id="markNextLineBtn" type="button"
+                        class="btn-gradient w-full min-h-[54px] rounded-2xl text-base font-extrabold tracking-wide">
+                    Marcar Próxima Linha (Espaço)
+                </button>
+                <div id="syncPreviewText" class="text-xs text-center text-[#c8fbff] truncate"></div>
+            </section>
+
+            <!-- 4. Palco de Letra Sincronizada + Offset -->
+            <section class="card-neon p-4 sm:p-5 flex flex-col gap-3">
+                <div class="flex items-center justify-between gap-2 flex-wrap">
+                    <span class="text-xs font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#00f0ff]" style="box-shadow: 0 0 8px #00f0ff;"></span>
+                        Letra Sincronizada
+                    </span>
+
+                    <div class="inline-flex items-center flex-wrap gap-1 bg-[#0b0b14] border border-white/10 rounded-xl p-1">
+                        <button type="button" data-offset="-0.5" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[#9898b4] hover:text-white hover:bg-white/10 transition">-0.5s</button>
+                        <button type="button" data-offset="-0.1" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[#9898b4] hover:text-white hover:bg-white/10 transition">-0.1s</button>
+                        <span id="offsetValue" class="px-2 py-1 text-[11px] font-mono font-bold text-[#00f0ff] min-w-[46px] text-center">0.0s</span>
+                        <button type="button" data-offset="0.1" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[#9898b4] hover:text-white hover:bg-white/10 transition">+0.1s</button>
+                        <button type="button" data-offset="0.5" class="px-2 py-1 rounded-lg text-[11px] font-bold text-[#9898b4] hover:text-white hover:bg-white/10 transition">+0.5s</button>
+                        <button id="resetOffsetBtn" type="button" class="px-2 py-1 rounded-lg text-[11px] font-semibold text-[#e2b8ff] hover:bg-white/10 transition">Zerar</button>
+                    </div>
+                </div>
+
+                <div id="lyricsStage" class="min-h-[320px] max-h-[56vh] overflow-y-auto rounded-2xl bg-[#09090f]/90 border border-white/10 px-4 py-12 text-center flex flex-col gap-2 scroll-smooth">
+                    <p class="m-auto text-sm text-[#9898b4] max-w-xs leading-relaxed">
+                        Escolha uma música acima, busque a letra na <strong>LRCLIB</strong> ou abra <strong>Ferramentas</strong> para colar/importar um arquivo <code>.lrc</code>.
+                    </p>
+                </div>
+            </section>
+        </div>
+
+        <!-- =========================================================
+             ABA 2: BIBLIOTECA (IndexedDB + fallback em memória)
+             ========================================================= -->
+        <section id="libraryView" class="hidden card-neon p-4 sm:p-5 flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#00f0ff]" style="box-shadow: 0 0 8px #00f0ff;"></span>
+                        Biblioteca de Músicas
+                    </h2>
+                    <p id="libraryStatsLabel" class="text-xs text-[#9898b4] mt-0.5">0 música(s) • 0 KB usados</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button id="saveCurrentToLibBtn" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-bold border border-[#00f0ff]/35 bg-[#00f0ff]/10 text-[#00f0ff] hover:bg-[#00f0ff]/20 transition">
+                        Salvar Atual
+                    </button>
+                    <button id="addAllToQueueBtn" type="button"
+                            class="btn-gradient px-3.5 py-1.5 rounded-xl text-xs">
+                        Adicionar Todas à Fila
+                    </button>
+                </div>
+            </div>
+
+            <input id="librarySearchInput" type="text" placeholder="Filtrar biblioteca por nome..."
+                   class="w-full min-h-[42px] px-3.5 py-2 rounded-xl bg-[#0b0b14] border border-white/10 text-sm text-white outline-none focus:border-[#00f0ff]">
+
+            <div id="libraryList" class="flex flex-col gap-2.5"></div>
+        </section>
+
+        <!-- =========================================================
+             ABA 3: FILA DE KARAOKÊ
+             ========================================================= -->
+        <section id="queueView" class="hidden card-neon p-4 sm:p-5 flex flex-col gap-4">
+            <div class="flex items-start justify-between gap-3 flex-wrap">
+                <div>
+                    <h2 class="text-sm font-extrabold text-white flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-[#ff2a85]" style="box-shadow: 0 0 8px #ff2a85;"></span>
+                        Fila de Karaokê
+                    </h2>
+                    <p id="queueStatsLabel" class="text-xs text-[#9898b4] mt-0.5">0 faixa(s) na fila • Avanço automático ativado</p>
+                </div>
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button id="queueAddAllLibBtn" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-white/10 bg-white/5 hover:bg-white/10 text-white transition">
+                        Adicionar da Biblioteca
+                    </button>
+                    <button id="clearQueueBtn" type="button"
+                            class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#ff4d6d]/35 bg-[#ff4d6d]/10 text-[#ffb3c1] hover:bg-[#ff4d6d]/20 transition">
+                        Limpar Fila
+                    </button>
+                </div>
+            </div>
+
+            <div id="queueList" class="flex flex-col gap-2.5"></div>
+        </section>
+
+    </main>
+
+    <!-- Elemento de áudio nativo -->
+    <audio id="audioEl" preload="auto" class="hidden"></audio>
+
+    <!-- PLAYER FIXO NO RODAPÉ -->
+    <footer class="fixed bottom-0 inset-x-0 z-40 border-t border-white/10 bg-[#12121e]/95 backdrop-blur-lg">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex flex-col gap-2">
+            <!-- Barra de progresso -->
+            <div class="flex items-center gap-3">
+                <span id="currentTimeLabel" class="text-[11px] font-mono text-[#9898b4] w-9 text-right shrink-0">0:00</span>
+                <input id="seekSlider" type="range" min="0" max="100" step="0.1" value="0" class="neon-range">
+                <span id="durationLabel" class="text-[11px] font-mono text-[#9898b4] w-9 shrink-0">0:00</span>
+            </div>
+
+            <!-- Controles -->
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <button id="prevTrackBtn" type="button"
+                            class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white flex items-center justify-center transition shrink-0"
+                            title="Anterior na fila">⏮</button>
+                    <button id="playPauseBtn" type="button"
+                            class="btn-gradient w-11 h-11 rounded-2xl flex items-center justify-center shrink-0"
+                            title="Play / Pause">
+                        <svg id="playIcon" class="w-5 h-5 fill-current ml-0.5" viewBox="0 0 24 24"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+                        <svg id="pauseIcon" class="w-5 h-5 fill-current hidden" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                    </button>
+                    <button id="nextTrackBtn" type="button"
+                            class="w-9 h-9 sm:w-10 sm:h-10 rounded-xl border border-white/10 bg-white/5 hover:bg-white/10 text-white flex items-center justify-center transition shrink-0"
+                            title="Próxima na fila">⏭</button>
+                    <button id="speedBtn" type="button"
+                            class="px-2.5 h-9 sm:h-10 rounded-xl text-xs font-mono font-bold border border-white/10 bg-white/5 hover:bg-white/10 text-[#00f0ff] transition shrink-0"
+                            title="Velocidade">1x</button>
+                </div>
+
+                <!-- Volume -->
+                <div class="flex items-center gap-2 w-28 sm:w-40">
+                    <svg class="w-4 h-4 text-[#9898b4] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+                        <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+                    </svg>
+                    <input id="volumeSlider" type="range" min="0" max="1" step="0.01" value="1" class="neon-range">
+                </div>
+            </div>
+        </div>
+    </footer>
+
+    <script>
+        (function () {
+            'use strict';
+
+            /* =========================================================
+               ESTADO DA APLICAÇÃO
+               ========================================================= */
+            const STORAGE_QUEUE_KEY = 'karaoke_simples_queue_v2';
+            const DB_NAME = 'KaraokeSimplesDB_v2';
+            const DB_STORE = 'tracks';
+
+            const state = {
+                currentTrackId: null,
+                songTitle: '',
+                rawFile: null,
+                objectUrl: null,
+                usingDataUrlFallback: false,
+                rawLyrics: '',
+                syncedLyrics: '',
+                isSynced: false,
+                lyrics: [], // { time: number|null, text: string }
+                activeLineIndex: -1,
+                offsetSec: 0,
+                speeds: [0.75, 1, 1.25],
+                speedIdx: 1,
+                syncMode: false,
+                syncPointer: 0,
+                // Banco local & fila
+                db: null,
+                dbAvailable: false,
+                localStorageAvailable: false,
+                library: [],
+                queueIds: [],
+                queueIndex: -1,
+                activeTab: 'stage'
+            };
+
+            /* =========================================================
+               REFERÊNCIAS DO DOM
+               ========================================================= */
+            const el = (id) => document.getElementById(id);
+
+            const audioEl = el('audioEl');
+            const navStageBtn = el('navStageBtn');
+            const navLibraryBtn = el('navLibraryBtn');
+            const navQueueBtn = el('navQueueBtn');
+            const navLibCount = el('navLibCount');
+            const navQueueCount = el('navQueueCount');
+            const storageWarningBadge = el('storageWarningBadge');
+
+            const stageView = el('stageView');
+            const libraryView = el('libraryView');
+            const queueView = el('queueView');
+
+            const audioFile = el('audioFile');
+            const dropzone = el('dropzone');
+            const trackNameLabel = el('trackNameLabel');
+            const trackMetaLabel = el('trackMetaLabel');
+            const saveCurrentStageBtn = el('saveCurrentStageBtn');
+
+            const searchForm = el('searchForm');
+            const searchInput = el('searchInput');
+            const searchBtn = el('searchBtn');
+            const searchStatus = el('searchStatus');
+            const searchResults = el('searchResults');
+
+            const toggleToolsBtn = el('toggleToolsBtn');
+            const toolsPanel = el('toolsPanel');
+            const lrcImportInput = el('lrcImportInput');
+            const exportLrcBtn = el('exportLrcBtn');
+            const syncModeBtn = el('syncModeBtn');
+            const lyricsEditor = el('lyricsEditor');
+            const clearLyricsBtn = el('clearLyricsBtn');
+            const applyLyricsBtn = el('applyLyricsBtn');
+
+            const syncBanner = el('syncBanner');
+            const resetSyncBtn = el('resetSyncBtn');
+            const exitSyncBtn = el('exitSyncBtn');
+            const markNextLineBtn = el('markNextLineBtn');
+            const syncPreviewText = el('syncPreviewText');
+
+            const offsetValue = el('offsetValue');
+            const resetOffsetBtn = el('resetOffsetBtn');
+            const lyricsStage = el('lyricsStage');
+
+            const libraryStatsLabel = el('libraryStatsLabel');
+            const librarySearchInput = el('librarySearchInput');
+            const libraryList = el('libraryList');
+            const saveCurrentToLibBtn = el('saveCurrentToLibBtn');
+            const addAllToQueueBtn = el('addAllToQueueBtn');
+
+            const queueStatsLabel = el('queueStatsLabel');
+            const queueList = el('queueList');
+            const queueAddAllLibBtn = el('queueAddAllLibBtn');
+            const clearQueueBtn = el('clearQueueBtn');
+
+            const currentTimeLabel = el('currentTimeLabel');
+            const durationLabel = el('durationLabel');
+            const seekSlider = el('seekSlider');
+            const prevTrackBtn = el('prevTrackBtn');
+            const playPauseBtn = el('playPauseBtn');
+            const playIcon = el('playIcon');
+            const pauseIcon = el('pauseIcon');
+            const nextTrackBtn = el('nextTrackBtn');
+            const speedBtn = el('speedBtn');
+            const volumeSlider = el('volumeSlider');
+
+            /* =========================================================
+               UTILITÁRIOS
+               ========================================================= */
+            function showToast(msg, type = 'info') {
+                const container = el('toastContainer');
+                if (!container) return;
+                const node = document.createElement('div');
+                const cls = type === 'success'
+                    ? 'border-[#10b981]/50 text-[#a7f3d0]'
+                    : type === 'error'
+                    ? 'border-[#ff4d6d]/50 text-[#fecdd3]'
+                    : type === 'warn'
+                    ? 'border-amber-400/50 text-amber-200'
+                    : 'border-[#00f0ff]/40 text-[#c8fbff]';
+                node.className = `pointer-events-auto px-3.5 py-2.5 rounded-xl bg-[#12121e]/95 border text-xs font-semibold shadow-xl transition-all duration-200 ${cls}`;
+                node.textContent = msg;
+                container.appendChild(node);
+                setTimeout(() => {
+                    node.style.opacity = '0';
+                    node.style.transform = 'translateX(10px)';
+                    setTimeout(() => node.remove(), 240);
+                }, 3200);
+            }
+
+            function formatTime(sec) {
+                if (!isFinite(sec) || sec < 0) return '0:00';
+                const m = Math.floor(sec / 60);
+                const s = Math.floor(sec % 60);
+                return `${m}:${String(s).padStart(2, '0')}`;
+            }
+
+            function formatFileSize(bytes) {
+                if (!bytes) return '0 KB';
+                if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+                return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+            }
+
+            function escapeHtml(str) {
+                return String(str || '').replace(/[&<>"']/g, (c) => ({
+                    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+                }[c]));
+            }
+
+            function cleanTrackName(name) {
+                return String(name || '')
+                    .replace(/\.[^/.]+$/, '')
+                    .replace(/^\d+\s*[-._]\s*/, '')
+                    .replace(/[_]+/g, ' ')
+                    .replace(/\(.*?(official|audio|video|lyric|lyrics|hd|4k|hq|karaoke|instrumental).*?\)/gi, '')
+                    .replace(/\[.*?(official|audio|video|lyric|lyrics|hd|4k|hq|karaoke|instrumental).*?\]/gi, '')
+                    .replace(/\s{2,}/g, ' ')
+                    .trim();
+            }
+
+            function genTrackId() {
+                return 'trk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+            }
+
+            function setPlayIcons(playing) {
+                playIcon.classList.toggle('hidden', playing);
+                pauseIcon.classList.toggle('hidden', !playing);
+            }
+
+            function formatLrcFromLines(lines) {
+                return (lines || []).map((l) => {
+                    if (l.time === null || l.time === undefined) return l.text;
+                    const m = String(Math.floor(l.time / 60)).padStart(2, '0');
+                    const s = String(Math.floor(l.time % 60)).padStart(2, '0');
+                    const cs = String(Math.floor((l.time % 1) * 100)).padStart(2, '0');
+                    return `[${m}:${s}.${cs}] ${l.text}`;
+                }).join('\n');
+            }
+
+            /* =========================================================
+               NAVEGAÇÃO POR ABAS
+               ========================================================= */
+            function switchTab(tab) {
+                state.activeTab = tab;
+                stageView.classList.toggle('hidden', tab !== 'stage');
+                libraryView.classList.toggle('hidden', tab !== 'library');
+                queueView.classList.toggle('hidden', tab !== 'queue');
+                navStageBtn.classList.toggle('active', tab === 'stage');
+                navLibraryBtn.classList.toggle('active', tab === 'library');
+                navQueueBtn.classList.toggle('active', tab === 'queue');
+                if (tab === 'library') renderLibrary();
+                if (tab === 'queue') renderQueue();
+            }
+
+            navStageBtn.addEventListener('click', () => switchTab('stage'));
+            navLibraryBtn.addEventListener('click', () => switchTab('library'));
+            navQueueBtn.addEventListener('click', () => switchTab('queue'));
+
+            /* =========================================================
+               BANCO LOCAL SEGURO (TRY/CATCH + TIMEOUT 1.5s)
+               ========================================================= */
+            function checkLocalStorage() {
+                try {
+                    const testKey = '__ks_test__';
+                    window.localStorage.setItem(testKey, '1');
+                    window.localStorage.removeItem(testKey);
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function openLibraryDBWithTimeout(timeoutMs = 1500) {
+                return new Promise((resolve) => {
+                    let settled = false;
+                    const done = (val) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(val);
+                    };
+
+                    const timer = setTimeout(() => done(null), timeoutMs);
+
+                    try {
+                        if (!('indexedDB' in window) || !window.indexedDB) {
+                            done(null);
+                            return;
+                        }
+                        const req = window.indexedDB.open(DB_NAME, 1);
+                        req.onupgradeneeded = (ev) => {
+                            try {
+                                const db = ev.target.result;
+                                if (!db.objectStoreNames.contains(DB_STORE)) {
+                                    db.createObjectStore(DB_STORE, { keyPath: 'id' });
+                                }
+                            } catch (e) {}
+                        };
+                        req.onsuccess = () => done(req.result);
+                        req.onerror = () => done(null);
+                        req.onblocked = () => done(null);
+                    } catch (e) {
+                        done(null);
+                    }
+                });
+            }
+
+            function idbGetAllTracks(db, timeoutMs = 1500) {
+                return new Promise((resolve) => {
+                    let settled = false;
+                    const done = (val) => {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(val);
+                    };
+                    const timer = setTimeout(() => done([]), timeoutMs);
+                    try {
+                        const tx = db.transaction(DB_STORE, 'readonly');
+                        const req = tx.objectStore(DB_STORE).getAll();
+                        req.onsuccess = () => done(Array.isArray(req.result) ? req.result : []);
+                        req.onerror = () => done([]);
+                    } catch (e) {
+                        done([]);
+                    }
+                });
+            }
+
+            function idbPutTrack(record) {
+                return new Promise((resolve, reject) => {
+                    if (!state.db) return reject(new Error('DB indisponível'));
+                    try {
+                        const tx = state.db.transaction(DB_STORE, 'readwrite');
+                        const req = tx.objectStore(DB_STORE).put(record);
+                        req.onsuccess = () => resolve(true);
+                        req.onerror = () => reject(req.error || new Error('Erro ao salvar'));
+                        tx.onabort = () => reject(tx.error || new Error('Transação abortada'));
+                    } catch (e) {
+                        reject(e);
+                    }
+                });
+            }
+
+            function idbDeleteTrack(id) {
+                return new Promise((resolve) => {
+                    if (!state.db) return resolve(false);
+                    try {
+                        const tx = state.db.transaction(DB_STORE, 'readwrite');
+                        const req = tx.objectStore(DB_STORE).delete(id);
+                        req.onsuccess = () => resolve(true);
+                        req.onerror = () => resolve(false);
+                    } catch (e) {
+                        resolve(false);
+                    }
+                });
+            }
+
+            function persistQueueState() {
+                if (!state.localStorageAvailable) return;
+                try {
+                    window.localStorage.setItem(STORAGE_QUEUE_KEY, JSON.stringify({
+                        queueIds: state.queueIds,
+                        queueIndex: state.queueIndex
+                    }));
+                } catch (e) {}
+            }
+
+            function restoreQueueState() {
+                if (!state.localStorageAvailable) return;
+                try {
+                    const raw = window.localStorage.getItem(STORAGE_QUEUE_KEY);
+                    if (!raw) return;
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed.queueIds)) {
+                        const valid = new Set(state.library.map((t) => t.id));
+                        state.queueIds = parsed.queueIds.filter((id) => valid.has(id));
+                        state.queueIndex = (typeof parsed.queueIndex === 'number' && parsed.queueIndex < state.queueIds.length)
+                            ? parsed.queueIndex
+                            : -1;
+                    }
+                } catch (e) {}
+            }
+
+            async function saveCurrentTrackToLibrary() {
+                const blob = state.rawFile || (state.currentTrackId ? (state.library.find((t) => t.id === state.currentTrackId)?.audioBlob || null) : null);
+                if (!blob) {
+                    showToast('Carregue uma música primeiro para salvar.', 'warn');
+                    return;
+                }
+                const id = state.currentTrackId || genTrackId();
+                state.currentTrackId = id;
+                const hasSynced = state.lyrics.some((l) => l.time !== null);
+                const formatted = formatLrcFromLines(state.lyrics);
+
+                const record = {
+                    id,
+                    title: state.songTitle || trackNameLabel.textContent || 'Música sem título',
+                    mimeType: blob.type || 'audio/mpeg',
+                    audioBlob: blob,
+                    rawLyrics: state.rawLyrics || lyricsEditor.value || formatted,
+                    syncedLyrics: hasSynced ? formatted : '',
+                    isSynced: hasSynced,
+                    offset: state.offsetSec,
+                    updatedAt: Date.now()
+                };
+
+                const idx = state.library.findIndex((t) => t.id === id);
+                if (idx >= 0) state.library[idx] = record;
+                else state.library.unshift(record);
+
+                if (state.dbAvailable && state.db) {
+                    try {
+                        await idbPutTrack(record);
+                        showToast(`Salvo na Biblioteca: ${record.title}`, 'success');
+                    } catch (e) {
+                        showToast('Salvo apenas nesta sessão (armazenamento cheio ou bloqueado).', 'warn');
+                    }
+                } else {
+                    showToast(`Salvo na memória da sessão: ${record.title}`, 'info');
+                }
+
+                updateCountersUI();
+                renderLibrary();
+            }
+
+            async function deleteTrackFromLibrary(id) {
+                state.library = state.library.filter((t) => t.id !== id);
+                state.queueIds = state.queueIds.filter((qid) => qid !== id);
+                if (state.queueIndex >= state.queueIds.length) state.queueIndex = state.queueIds.length - 1;
+                persistQueueState();
+                if (state.dbAvailable && state.db) {
+                    await idbDeleteTrack(id);
+                }
+                updateCountersUI();
+                renderLibrary();
+                renderQueue();
+                showToast('Música removida da Biblioteca.', 'info');
+            }
+
+            function updateCountersUI() {
+                navLibCount.textContent = String(state.library.length);
+                navQueueCount.textContent = String(state.queueIds.length);
+                const totalBytes = state.library.reduce((acc, t) => acc + (t.audioBlob && t.audioBlob.size ? t.audioBlob.size : 0), 0);
+                libraryStatsLabel.textContent = `${state.library.length} música(s) • ${formatFileSize(totalBytes)} usados`;
+                const cur = state.queueIndex >= 0 ? ` • Tocando #${state.queueIndex + 1}` : '';
+                queueStatsLabel.textContent = `${state.queueIds.length} faixa(s) na fila${cur} • Avanço automático ativado`;
+            }
+
+            /* =========================================================
+               1. UPLOAD ÚNICO ULTRA-COMPATÍVEL
+               ========================================================= */
+            function loadViaDataUrl(file) {
+                if (state.usingDataUrlFallback) return;
+                state.usingDataUrlFallback = true;
+                const reader = new FileReader();
+                reader.onload = (ev) => {
+                    state.objectUrl = ev.target.result;
+                    audioEl.src = ev.target.result;
+                    audioEl.load();
+                };
+                reader.readAsDataURL(file);
+            }
+
+            function handleAudioFile(file) {
+                if (!file) return;
+                try { audioEl.pause(); } catch (e) {}
+                setPlayIcons(false);
+
+                state.currentTrackId = null;
+                state.rawFile = file;
+                state.usingDataUrlFallback = false;
+                state.songTitle = cleanTrackName(file.name) || file.name;
+                state.offsetSec = 0;
+                updateOffsetUI();
+
+                trackNameLabel.textContent = file.name;
+                trackMetaLabel.textContent = `${formatFileSize(file.size)} • Pronto para tocar`;
+                searchInput.value = state.songTitle;
+
+                if (state.objectUrl && state.objectUrl.startsWith('blob:')) {
+                    try { URL.revokeObjectURL(state.objectUrl); } catch (e) {}
+                }
+
+                try {
+                    const url = URL.createObjectURL(file);
+                    state.objectUrl = url;
+                    audioEl.src = url;
+                    audioEl.load();
+                } catch (e) {
+                    loadViaDataUrl(file);
+                }
+
+                audioEl.playbackRate = state.speeds[state.speedIdx];
+                showToast(`Música carregada: ${state.songTitle}`, 'success');
+                if (state.songTitle) searchLrclib(state.songTitle);
+            }
+
+            audioEl.addEventListener('error', () => {
+                if (state.rawFile && !state.usingDataUrlFallback) loadViaDataUrl(state.rawFile);
+            });
+
+            audioFile.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (file) handleAudioFile(file);
+                setTimeout(() => { try { audioFile.value = ''; } catch (err) {} }, 150);
+            });
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach((evt) => {
+                dropzone.addEventListener(evt, (e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, false);
+            });
+            ['dragenter', 'dragover'].forEach((evt) => {
+                dropzone.addEventListener(evt, () => dropzone.classList.add('drag-active'), false);
+            });
+            ['dragleave', 'drop'].forEach((evt) => {
+                dropzone.addEventListener(evt, () => dropzone.classList.remove('drag-active'), false);
+            });
+            dropzone.addEventListener('drop', (e) => {
+                const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+                if (file) handleAudioFile(file);
+            }, false);
+
+            saveCurrentStageBtn.addEventListener('click', saveCurrentTrackToLibrary);
+            saveCurrentToLibBtn.addEventListener('click', saveCurrentTrackToLibrary);
+
+            /* =========================================================
+               2. BUSCA AUTOMÁTICA NA LRCLIB
+               ========================================================= */
+            async function searchLrclib(query) {
+                const q = (query || '').trim();
+                if (!q) {
+                    showToast('Digite o nome da música ou artista.', 'warn');
+                    return;
+                }
+
+                searchStatus.classList.remove('hidden');
+                searchStatus.textContent = 'Buscando letras na LRCLIB...';
+                searchStatus.className = 'text-xs text-[#00f0ff]';
+                searchResults.classList.add('hidden');
+                searchResults.innerHTML = '';
+                searchBtn.disabled = true;
+
+                try {
+                    const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(q)}`);
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                    const data = await res.json();
+
+                    if (!Array.isArray(data) || !data.length) {
+                        searchStatus.textContent = 'Nenhuma letra encontrada na LRCLIB.';
+                        searchStatus.className = 'text-xs text-amber-300';
+                        return;
+                    }
+
+                    searchStatus.textContent = `${data.length} resultado(s) — toque para carregar:`;
+                    searchStatus.className = 'text-xs text-[#10b981]';
+
+                    data.slice(0, 12).forEach((item) => {
+                        const hasLrc = Boolean(item.syncedLyrics);
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.className = 'w-full text-left p-2.5 rounded-xl bg-[#0b0b14] border border-white/10 hover:border-[#00f0ff]/50 hover:bg-[#00f0ff]/5 transition flex items-center justify-between gap-3';
+                        btn.innerHTML = `
+                            <div class="min-w-0 flex-1">
+                                <div class="text-xs sm:text-sm font-bold text-white truncate">${escapeHtml(item.trackName || 'Sem título')}</div>
+                                <div class="text-[11px] text-[#9898b4] truncate">${escapeHtml(item.artistName || 'Artista desconhecido')}${item.duration ? ' • ' + formatTime(item.duration) : ''}</div>
+                            </div>
+                            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 border ${
+                                hasLrc ? 'bg-[#10b981]/15 text-[#6ee7b7] border-[#10b981]/35' : 'bg-white/10 text-[#9898b4] border-white/15'
+                            }">
+                                ${hasLrc ? '[LRC]' : '[TXT]'}
+                            </span>
+                        `;
+                        btn.addEventListener('click', () => {
+                            const raw = item.syncedLyrics || item.plainLyrics || '';
+                            lyricsEditor.value = raw;
+                            state.rawLyrics = item.plainLyrics || raw;
+                            state.syncedLyrics = item.syncedLyrics || '';
+                            state.isSynced = hasLrc;
+                            state.lyrics = parseLrc(raw);
+                            state.activeLineIndex = 0;
+                            state.syncPointer = 0;
+                            renderLyrics();
+                            searchResults.classList.add('hidden');
+                            searchStatus.textContent = `Carregada: ${item.trackName} ${hasLrc ? '[LRC]' : '[TXT]'}`;
+                            showToast(
+                                hasLrc ? 'Letra sincronizada carregada!' : 'Letra em texto carregada. Use o Modo Sincronizar!',
+                                hasLrc ? 'success' : 'info'
+                            );
+                        });
+                        searchResults.appendChild(btn);
+                    });
+
+                    searchResults.classList.remove('hidden');
+                } catch (err) {
+                    searchStatus.textContent = 'Não foi possível consultar a LRCLIB agora.';
+                    searchStatus.className = 'text-xs text-[#ffb3c1]';
+                } finally {
+                    searchBtn.disabled = false;
+                }
+            }
+
+            searchForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                searchLrclib(searchInput.value);
+            });
+
+            /* =========================================================
+               3. LETRAS, OFFSET E MODO SINCRONIZAR
+               ========================================================= */
+            function parseLrc(text) {
+                const lines = (text || '').split(/\r?\n/);
+                const out = [];
+                const timeRe = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]/;
+                for (const raw of lines) {
+                    const line = raw.trim();
+                    if (!line) continue;
+                    const m = line.match(timeRe);
+                    if (m) {
+                        const min = parseInt(m[1], 10);
+                        const sec = parseInt(m[2], 10);
+                        const ms = m[3] ? parseInt(m[3].padEnd(3, '0'), 10) : 0;
+                        const txt = line.replace(/\[[^\]]+\]/g, '').trim();
+                        if (txt) out.push({ time: min * 60 + sec + ms / 1000, text: txt });
+                    } else {
+                        out.push({ time: null, text: line });
+                    }
+                }
+                return out;
+            }
+
+            function renderLyrics() {
+                lyricsStage.innerHTML = '';
+                if (!state.lyrics.length) {
+                    lyricsStage.innerHTML = '<p class="m-auto text-sm text-[#9898b4]">Nenhuma letra carregada ainda.</p>';
+                    return;
+                }
+                state.lyrics.forEach((line, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'lyric-line' + (idx === state.activeLineIndex ? ' active' : '');
+                    row.textContent = line.text;
+                    row.addEventListener('click', () => {
+                        if (state.syncMode) {
+                            line.time = audioEl.currentTime || 0;
+                            state.activeLineIndex = idx;
+                            state.syncPointer = idx + 1;
+                            renderLyrics();
+                            scrollActiveLine();
+                            updateSyncPreview();
+                        } else if (line.time !== null && audioEl.src) {
+                            audioEl.currentTime = Math.max(0, line.time + state.offsetSec);
+                        }
+                    });
+                    lyricsStage.appendChild(row);
+                });
+            }
+
+            function scrollActiveLine() {
+                const active = lyricsStage.querySelector('.lyric-line.active');
+                if (active) active.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+
+            function syncLyricsToTime(currentTime) {
+                if (state.syncMode || !state.lyrics.length) return;
+                const adjusted = currentTime - state.offsetSec;
+                let idx = -1;
+                for (let i = 0; i < state.lyrics.length; i++) {
+                    const t = state.lyrics[i].time;
+                    if (t !== null && t <= adjusted + 0.12) idx = i;
+                }
+                if (idx !== -1 && idx !== state.activeLineIndex) {
+                    state.activeLineIndex = idx;
+                    const nodes = lyricsStage.querySelectorAll('.lyric-line');
+                    nodes.forEach((n, i) => n.classList.toggle('active', i === idx));
+                    scrollActiveLine();
+                }
+            }
+
+            function updateOffsetUI() {
+                offsetValue.textContent = `${state.offsetSec > 0 ? '+' : ''}${state.offsetSec.toFixed(1)}s`;
+            }
+
+            document.querySelectorAll('[data-offset]').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.offsetSec = Math.round((state.offsetSec + parseFloat(btn.dataset.offset)) * 10) / 10;
+                    updateOffsetUI();
+                });
+            });
+
+            resetOffsetBtn.addEventListener('click', () => {
+                state.offsetSec = 0;
+                updateOffsetUI();
+            });
+
+            toggleToolsBtn.addEventListener('click', () => {
+                const hidden = toolsPanel.classList.toggle('hidden');
+                toggleToolsBtn.textContent = hidden ? 'Ferramentas ▾' : 'Ferramentas ▴';
+            });
+
+            applyLyricsBtn.addEventListener('click', () => {
+                const text = lyricsEditor.value;
+                state.lyrics = parseLrc(text);
+                state.rawLyrics = text;
+                state.isSynced = state.lyrics.some((l) => l.time !== null);
+                state.activeLineIndex = 0;
+                state.syncPointer = 0;
+                renderLyrics();
+                showToast('Letra aplicada!', 'success');
+            });
+
+            clearLyricsBtn.addEventListener('click', () => {
+                lyricsEditor.value = '';
+                state.lyrics = [];
+                state.activeLineIndex = -1;
+                state.syncPointer = 0;
+                renderLyrics();
+            });
+
+            lrcImportInput.addEventListener('change', (e) => {
+                const file = e.target.files && e.target.files[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    lyricsEditor.value = reader.result;
+                    state.lyrics = parseLrc(reader.result);
+                    state.rawLyrics = reader.result;
+                    state.isSynced = state.lyrics.some((l) => l.time !== null);
+                    state.activeLineIndex = 0;
+                    state.syncPointer = 0;
+                    renderLyrics();
+                    showToast('Arquivo .lrc importado!', 'success');
+                };
+                reader.readAsText(file);
+                setTimeout(() => { try { lrcImportInput.value = ''; } catch (err) {} }, 150);
+            });
+
+            exportLrcBtn.addEventListener('click', () => {
+                if (!state.lyrics.length) {
+                    showToast('Nenhuma letra para exportar.', 'warn');
+                    return;
+                }
+                const blob = new Blob([formatLrcFromLines(state.lyrics)], { type: 'text/plain;charset=utf-8' });
+                const a = document.createElement('a');
+                a.href = URL.createObjectURL(blob);
+                a.download = `${state.songTitle || 'letra'}.lrc`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                showToast('Arquivo .lrc exportado!', 'success');
+            });
+
+            function updateSyncPreview() {
+                if (!state.lyrics.length) {
+                    syncPreviewText.textContent = 'Carregue ou cole uma letra antes de sincronizar.';
+                } else if (state.syncPointer >= state.lyrics.length) {
+                    syncPreviewText.textContent = 'Todas as linhas marcadas! Você já pode salvar ou exportar o .lrc.';
+                } else {
+                    syncPreviewText.textContent = `Próxima (${state.syncPointer + 1}/${state.lyrics.length}): "${state.lyrics[state.syncPointer].text}"`;
+                }
+            }
+
+            function setSyncMode(enabled) {
+                state.syncMode = enabled;
+                syncBanner.classList.toggle('hidden', !enabled);
+                if (enabled) updateSyncPreview();
+            }
+
+            function markNextLine() {
+                if (!state.lyrics.length) return;
+                if (state.syncPointer >= state.lyrics.length) {
+                    showToast('Todas as linhas já foram marcadas!', 'success');
+                    return;
+                }
+                state.lyrics[state.syncPointer].time = audioEl.currentTime || 0;
+                state.activeLineIndex = state.syncPointer;
+                state.syncPointer++;
+                renderLyrics();
+                scrollActiveLine();
+                updateSyncPreview();
+            }
+
+            syncModeBtn.addEventListener('click', () => setSyncMode(!state.syncMode));
+            exitSyncBtn.addEventListener('click', () => setSyncMode(false));
+            markNextLineBtn.addEventListener('click', markNextLine);
+            resetSyncBtn.addEventListener('click', () => {
+                state.lyrics.forEach((l) => { l.time = null; });
+                state.syncPointer = 0;
+                state.activeLineIndex = -1;
+                renderLyrics();
+                updateSyncPreview();
+            });
+
+            window.addEventListener('keydown', (e) => {
+                if (!state.syncMode || e.code !== 'Space') return;
+                const tag = document.activeElement ? document.activeElement.tagName : '';
+                if (['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(tag)) return;
+                e.preventDefault();
+                markNextLine();
+            });
+
+            /* =========================================================
+               4. RENDERIZAÇÃO DA BIBLIOTECA & FILA
+               ========================================================= */
+            function renderLibrary() {
+                const q = (librarySearchInput.value || '').trim().toLowerCase();
+                const filtered = q
+                    ? state.library.filter((t) => (t.title || '').toLowerCase().includes(q))
+                    : state.library;
+
+                libraryList.innerHTML = '';
+                if (!filtered.length) {
+                    libraryList.innerHTML = `
+                        <p class="text-xs text-[#9898b4] text-center py-8 bg-[#0b0b14] rounded-2xl border border-dashed border-white/10">
+                            ${q ? 'Nenhuma música encontrada.' : 'Nenhuma música salva ainda. Carregue uma música no Palco e toque em "+ Salvar na Biblioteca".'}
+                        </p>`;
+                    return;
+                }
+
+                filtered.forEach((track) => {
+                    const size = track.audioBlob ? track.audioBlob.size : 0;
+                    const row = document.createElement('div');
+                    row.className = `p-3.5 rounded-2xl bg-[#0b0b14] border flex flex-col gap-2.5 ${
+                        state.currentTrackId === track.id ? 'border-[#00f0ff]/50' : 'border-white/10'
+                    }`;
+                    row.innerHTML = `
+                        <div class="min-w-0">
+                            <div class="text-sm font-bold text-white truncate">${escapeHtml(track.title || 'Sem título')}</div>
+                            <div class="flex items-center flex-wrap gap-2 mt-1 text-[11px] text-[#9898b4]">
+                                <span>${formatFileSize(size)}</span>
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                                    track.isSynced ? 'bg-[#10b981]/15 text-[#6ee7b7] border-[#10b981]/35' : 'bg-white/10 text-[#9898b4] border-white/15'
+                                }">${track.isSynced ? '[LRC]' : '[TXT]'}</span>
+                                <span>Offset: ${track.offset ? `${track.offset > 0 ? '+' : ''}${Number(track.offset).toFixed(1)}s` : '0.0s'}</span>
+                            </div>
+                        </div>
+                        <div class="flex items-center flex-wrap gap-2">
+                            <button type="button" data-play="${track.id}" class="btn-gradient px-3 py-1.5 rounded-xl text-xs">Tocar Agora</button>
+                            <button type="button" data-addq="${track.id}" class="px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#00f0ff]/35 bg-[#00f0ff]/10 text-[#00f0ff] hover:bg-[#00f0ff]/20 transition">Add à Fila</button>
+                            <button type="button" data-del="${track.id}" class="ml-auto px-3 py-1.5 rounded-xl text-xs font-semibold border border-[#ff4d6d]/35 bg-[#ff4d6d]/10 text-[#ffb3c1] hover:bg-[#ff4d6d]/20 transition">Excluir</button>
+                        </div>
+                    `;
+                    row.querySelector(`[data-play="${track.id}"]`).addEventListener('click', () => loadTrackFromLibrary(track.id, { autoPlay: true, goToStage: true }));
+                    row.querySelector(`[data-addq="${track.id}"]`).addEventListener('click', () => addTrackToQueue(track.id));
+                    row.querySelector(`[data-del="${track.id}"]`).addEventListener('click', () => deleteTrackFromLibrary(track.id));
+                    libraryList.appendChild(row);
+                });
+            }
+
+            function renderQueue() {
+                updateCountersUI();
+                queueList.innerHTML = '';
+                if (!state.queueIds.length) {
+                    queueList.innerHTML = `
+                        <p class="text-xs text-[#9898b4] text-center py-8 bg-[#0b0b14] rounded-2xl border border-dashed border-white/10">
+                            A fila está vazia. Adicione músicas da Biblioteca para tocar em sequência.
+                        </p>`;
+                    return;
+                }
+
+                state.queueIds.forEach((id, idx) => {
+                    const track = state.library.find((t) => t.id === id);
+                    if (!track) return;
+                    const isCurrent = idx === state.queueIndex;
+                    const row = document.createElement('div');
+                    row.className = `p-3 rounded-2xl bg-[#0b0b14] border flex items-center justify-between gap-2 ${
+                        isCurrent ? 'border-[#ff2a85]/60 bg-[#ff2a85]/5' : 'border-white/10'
+                    }`;
+                    row.innerHTML = `
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <span class="w-7 h-7 rounded-xl text-xs font-mono font-bold flex items-center justify-center shrink-0 ${
+                                isCurrent ? 'bg-[#ff2a85] text-white' : 'bg-white/10 text-[#9898b4]'
+                            }">${idx + 1}</span>
+                            <div class="min-w-0 flex-1">
+                                <div class="text-sm font-bold text-white truncate">${escapeHtml(track.title || 'Sem título')}</div>
+                                <div class="text-[11px] text-[#9898b4]">${isCurrent ? 'Tocando agora' : (track.isSynced ? 'Letra [LRC]' : 'Letra [TXT]')}</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <button type="button" data-qplay="${idx}" class="px-2.5 py-1.5 rounded-lg text-xs font-bold bg-[#00f0ff]/15 text-[#00f0ff] hover:bg-[#00f0ff]/25">▶</button>
+                            <button type="button" data-up="${idx}" ${idx === 0 ? 'disabled' : ''} class="px-2 py-1.5 rounded-lg text-xs border border-white/10 bg-white/5 disabled:opacity-30">↑</button>
+                            <button type="button" data-dn="${idx}" ${idx === state.queueIds.length - 1 ? 'disabled' : ''} class="px-2 py-1.5 rounded-lg text-xs border border-white/10 bg-white/5 disabled:opacity-30">↓</button>
+                            <button type="button" data-qrm="${idx}" class="px-2 py-1.5 rounded-lg text-xs border border-[#ff4d6d]/35 bg-[#ff4d6d]/10 text-[#ffb3c1]">✕</button>
+                        </div>
+                    `;
+                    row.querySelector(`[data-qplay="${idx}"]`).addEventListener('click', () => playQueueAt(idx));
+                    row.querySelector(`[data-up="${idx}"]`).addEventListener('click', () => moveQueueItem(idx, idx - 1));
+                    row.querySelector(`[data-dn="${idx}"]`).addEventListener('click', () => moveQueueItem(idx, idx + 1));
+                    row.querySelector(`[data-qrm="${idx}"]`).addEventListener('click', () => removeQueueItem(idx));
+                    queueList.appendChild(row);
+                });
+            }
+
+            function addTrackToQueue(id) {
+                if (!state.library.some((t) => t.id === id)) return;
+                state.queueIds.push(id);
+                persistQueueState();
+                updateCountersUI();
+                renderQueue();
+                showToast('Adicionado à fila!', 'success');
+            }
+
+            function addAllLibraryToQueue() {
+                if (!state.library.length) {
+                    showToast('A biblioteca está vazia.', 'warn');
+                    return;
+                }
+                state.library.forEach((t) => state.queueIds.push(t.id));
+                persistQueueState();
+                updateCountersUI();
+                renderQueue();
+                showToast(`${state.library.length} música(s) adicionada(s) à fila!`, 'success');
+            }
+
+            function moveQueueItem(fromIdx, toIdx) {
+                if (toIdx < 0 || toIdx >= state.queueIds.length) return;
+                const [moved] = state.queueIds.splice(fromIdx, 1);
+                state.queueIds.splice(toIdx, 0, moved);
+                if (state.queueIndex === fromIdx) state.queueIndex = toIdx;
+                else if (fromIdx < state.queueIndex && toIdx >= state.queueIndex) state.queueIndex--;
+                else if (fromIdx > state.queueIndex && toIdx <= state.queueIndex) state.queueIndex++;
+                persistQueueState();
+                renderQueue();
+            }
+
+            function removeQueueItem(idx) {
+                state.queueIds.splice(idx, 1);
+                if (idx < state.queueIndex) state.queueIndex--;
+                else if (idx === state.queueIndex) state.queueIndex = -1;
+                persistQueueState();
+                renderQueue();
+            }
+
+            function loadTrackFromLibrary(id, { autoPlay = false, goToStage = false, queueIdx = null } = {}) {
+                const track = state.library.find((t) => t.id === id);
+                if (!track || !track.audioBlob) return;
+
+                try { audioEl.pause(); } catch (e) {}
+                setPlayIcons(false);
+
+                state.currentTrackId = track.id;
+                state.rawFile = track.audioBlob;
+                state.usingDataUrlFallback = false;
+                state.songTitle = track.title || 'Música';
+                if (typeof queueIdx === 'number') {
+                    state.queueIndex = queueIdx;
+                    persistQueueState();
+                }
+
+                trackNameLabel.textContent = state.songTitle;
+                trackMetaLabel.textContent = `${formatFileSize(track.audioBlob.size)} • Da Biblioteca`;
+                searchInput.value = state.songTitle;
+
+                if (state.objectUrl && state.objectUrl.startsWith('blob:')) {
+                    try { URL.revokeObjectURL(state.objectUrl); } catch (e) {}
+                }
+                state.objectUrl = URL.createObjectURL(track.audioBlob);
+                audioEl.src = state.objectUrl;
+                audioEl.load();
+                audioEl.playbackRate = state.speeds[state.speedIdx];
+
+                const lyricsText = track.syncedLyrics || track.rawLyrics || '';
+                state.rawLyrics = track.rawLyrics || lyricsText;
+                state.syncedLyrics = track.syncedLyrics || '';
+                state.isSynced = Boolean(track.isSynced);
+                lyricsEditor.value = lyricsText;
+                state.lyrics = parseLrc(lyricsText);
+                state.activeLineIndex = -1;
+                state.syncPointer = 0;
+                state.offsetSec = Number(track.offset) || 0;
+                updateOffsetUI();
+                renderLyrics();
+
+                if (goToStage) switchTab('stage');
+                if (autoPlay) {
+                    audioEl.play()
+                        .then(() => setPlayIcons(true))
+                        .catch(() => showToast('Toque em Play para iniciar.', 'info'));
+                }
+            }
+
+            function playQueueAt(idx) {
+                if (idx < 0 || idx >= state.queueIds.length) return;
+                loadTrackFromLibrary(state.queueIds[idx], { autoPlay: true, goToStage: true, queueIdx: idx });
+                renderQueue();
+            }
+
+            librarySearchInput.addEventListener('input', renderLibrary);
+            addAllToQueueBtn.addEventListener('click', addAllLibraryToQueue);
+            queueAddAllLibBtn.addEventListener('click', addAllLibraryToQueue);
+            clearQueueBtn.addEventListener('click', () => {
+                state.queueIds = [];
+                state.queueIndex = -1;
+                persistQueueState();
+                renderQueue();
+                showToast('Fila limpa.', 'info');
+            });
+
+            /* =========================================================
+               5. PLAYER FIXO
+               ========================================================= */
+            playPauseBtn.addEventListener('click', () => {
+                if (!audioEl.src) {
+                    showToast('Escolha uma música primeiro.', 'warn');
+                    return;
+                }
+                if (audioEl.paused) {
+                    audioEl.play()
+                        .then(() => setPlayIcons(true))
+                        .catch(() => showToast('Não foi possível iniciar o áudio.', 'error'));
+                } else {
+                    audioEl.pause();
+                    setPlayIcons(false);
+                }
+            });
+
+            prevTrackBtn.addEventListener('click', () => {
+                if (!state.queueIds.length) return showToast('A fila está vazia.', 'warn');
+                const prev = state.queueIndex > 0 ? state.queueIndex - 1 : state.queueIds.length - 1;
+                playQueueAt(prev);
+            });
+
+            nextTrackBtn.addEventListener('click', () => {
+                if (!state.queueIds.length) return showToast('A fila está vazia.', 'warn');
+                const next = state.queueIndex + 1 < state.queueIds.length ? state.queueIndex + 1 : 0;
+                playQueueAt(next);
+            });
+
+            speedBtn.addEventListener('click', () => {
+                state.speedIdx = (state.speedIdx + 1) % state.speeds.length;
+                const rate = state.speeds[state.speedIdx];
+                audioEl.playbackRate = rate;
+                speedBtn.textContent = `${rate}x`;
+            });
+
+            volumeSlider.addEventListener('input', (e) => {
+                audioEl.volume = parseFloat(e.target.value);
+            });
+
+            seekSlider.addEventListener('input', (e) => {
+                if (audioEl.duration > 0) {
+                    audioEl.currentTime = (parseFloat(e.target.value) / 100) * audioEl.duration;
+                }
+            });
+
+            audioEl.addEventListener('loadedmetadata', () => {
+                durationLabel.textContent = formatTime(audioEl.duration);
+            });
+
+            audioEl.addEventListener('timeupdate', () => {
+                const cur = audioEl.currentTime || 0;
+                const dur = audioEl.duration || 0;
+                currentTimeLabel.textContent = formatTime(cur);
+                durationLabel.textContent = formatTime(dur);
+                if (dur > 0) seekSlider.value = (cur / dur) * 100;
+                syncLyricsToTime(cur);
+            });
+
+            audioEl.addEventListener('ended', () => {
+                setPlayIcons(false);
+                if (state.queueIds.length > 0 && state.queueIndex + 1 < state.queueIds.length) {
+                    playQueueAt(state.queueIndex + 1);
+                    showToast('Tocando próxima música da fila!', 'info');
+                }
+            });
+
+            /* =========================================================
+               6. INICIALIZAÇÃO IMEDIATA & NÃO-BLOQUEANTE
+               ========================================================= */
+            updateCountersUI();
+            renderLibrary();
+            renderQueue();
+
+            (async function initStorageSafe() {
+                state.localStorageAvailable = checkLocalStorage();
+                const db = await openLibraryDBWithTimeout(1500);
+                if (db) {
+                    state.db = db;
+                    state.dbAvailable = true;
+                    const records = await idbGetAllTracks(db, 1500);
+                    records.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                    state.library = records;
+                    restoreQueueState();
+                    updateCountersUI();
+                    renderLibrary();
+                    renderQueue();
+                } else {
+                    state.dbAvailable = false;
+                    storageWarningBadge.classList.remove('hidden');
+                }
+            })();
+        })();
+    </script>
+</body>
+</html>
+```
